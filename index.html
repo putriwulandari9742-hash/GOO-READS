@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Perpustakaan Digital</title>
+    <!-- Menggunakan Tailwind CSS untuk styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Supabase Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- Font Google Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style kustom untuk transisi dan tampilan yang lebih baik */
+        .book-card {
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .book-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .status-badge {
+            font-size: 0.75rem;
+            padding: 0.25rem 0.5rem;
+            border-radius: 9999px;
+            font-weight: 600;
+        }
+        .status-tersedia { background-color: #10B981; color: white; }
+        .status-dipinjam { background-color: #F59E0B; color: white; }
+        .status-dibaca { background-color: #3B82F6; color: white; }
+        
+        /* Modal & Reader Page transition */
+        #detailModal.hidden, #login-page.hidden, #main-app.hidden, #reader-page.hidden {
+            display: none;
+        }
+        .modal-content, #reader-page {
+            animation: slide-up 0.3s ease-out;
+        }
+        .modal-content {
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        @keyframes slide-up {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .review-item {
+            border-bottom: 1px solid #e5e7eb; /* dark:border-gray-700 */
+        }
+        .dark .review-item {
+            border-bottom-color: #374151;
+        }
+        .review-item:last-child {
+            border-bottom: none;
+        }
+        .recommendation-item img {
+            transition: transform 0.2s ease-in-out;
+        }
+        .recommendation-item:hover img {
+            transform: scale(1.05);
+        }
+        /* Favorite button style */
+        .favorite-btn:hover svg {
+            transform: scale(1.1);
+        }
+        /* Reader content styling */
+        #reader-content p {
+            margin-bottom: 1.25em;
+            line-height: 1.7;
+        }
+        #reader-content h3 {
+            font-size: 1.5em;
+            margin-top: 1.5em;
+            margin-bottom: 0.75em;
+            font-weight: 600;
+        }
+        /* Custom scrollbar for modal and reader */
+        .modal-content::-webkit-scrollbar, #reader-content::-webkit-scrollbar {
+            width: 8px;
+        }
+        .modal-content::-webkit-scrollbar-track, #reader-content::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        .dark .modal-content::-webkit-scrollbar-track, .dark #reader-content::-webkit-scrollbar-track {
+            background: #2d3748;
+        }
+        .modal-content::-webkit-scrollbar-thumb, #reader-content::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        .modal-content::-webkit-scrollbar-thumb:hover, #reader-content::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        
+        /* PERBAIKAN: Style untuk tombol yang nonaktif */
+        button:disabled,
+        a.disabled-link {
+            background-color: #9ca3af !important; /* bg-gray-400 */
+            opacity: 0.7;
+            cursor: not-allowed !important;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200">
+
+    <!-- Halaman Login -->
+    <div id="login-page" class="fixed inset-0 bg-gray-100 dark:bg-gray-900 flex items-center justify-center z-[60]">
+        <div class="w-full max-w-sm p-8 bg-white dark:bg-gray-800 rounded-2xl shadow-xl">
+            <h2 class="text-3xl font-bold text-center text-blue-600 dark:text-blue-400 mb-2">Selamat Datang</h2>
+            <p class="text-center text-gray-600 dark:text-gray-400 mb-6">Silakan login untuk melanjutkan</p>
+            <form id="login-form">
+                <div class="mb-4">
+                    <label for="username" class="block text-sm font-medium mb-2">Username</label>
+                    <input type="text" id="username" class="w-full p-3 rounded-lg bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 focus:ring-2 focus:ring-blue-500 focus:outline-none" required>
+                </div>
+                <div class="mb-6">
+                    <label for="password" class="block text-sm font-medium mb-2">Password</label>
+                    <div class="relative">
+                        <input type="password" id="password" class="w-full p-3 pr-12 rounded-lg bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 focus:ring-2 focus:ring-blue-500 focus:outline-none" required>
+                        <button type="button" id="toggle-password" class="absolute inset-y-0 right-0 px-3 flex items-center text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                            <!-- Ikon mata untuk menampilkan password -->
+                            <svg id="eye-icon" class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                            <!-- Ikon mata tercoret untuk menyembunyikan password -->
+                            <svg id="eye-off-icon" class="w-5 h-5 hidden" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path><line x1="2" x2="22" y1="2" y2="22"></line></svg>
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-blue-700 transition duration-300">Login</button>
+                <p id="login-error" class="text-red-500 text-sm text-center mt-4 hidden">Username atau password salah.</p>
+                <p class="text-xs text-gray-400 text-center mt-4">Gunakan akun dari database Supabase Anda.</p>
+            </form>
+        </div>
+    </div>
+
+    <!-- Konten Aplikasi Utama -->
+    <div id="main-app" class="hidden">
+        <div class="container mx-auto p-4 md:p-8">
+            <!-- Banner Notifikasi -->
+            <div id="notification-banner" class="bg-blue-500 text-white p-3 rounded-lg flex justify-between items-center mb-6 shadow-lg">
+                <p class="text-sm md:text-base">
+                    <strong data-key="notification_title">Pembaruan!</strong> <span data-key="notification_body">Koleksi buku fiksi ilmiah baru telah ditambahkan. Ayo jelajahi!</span>
+                </p>
+                <button id="close-notification" class="text-white hover:bg-blue-600 rounded-full p-1">
+                    <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <header class="text-center mb-8">
+                <h1 class="text-4xl md:text-5xl font-bold text-blue-600 dark:text-blue-400" data-key="header_title">Perpustakaan Digital</h1>
+                <p class="mt-2 text-lg text-gray-600 dark:text-gray-400" data-key="header_subtitle">Jelajahi, Pinjam, dan Baca Buku Favorit Anda</p>
+                
+                <!-- Controls: Language, Autoplay, Logout -->
+                <div class="mt-4 flex justify-center items-center space-x-2 md:space-x-4 flex-wrap gap-y-2">
+                    <!-- Language buttons -->
+                    <div class="flex items-center space-x-2">
+                        <button id="lang-id" class="px-3 py-1 text-sm font-semibold rounded-full focus:outline-none transition">ID</button>
+                        <div class="w-8 h-px bg-gray-300 dark:bg-gray-600"></div>
+                        <button id="lang-en" class="px-3 py-1 text-sm font-semibold rounded-full focus:outline-none transition">EN</button>
+                    </div>
+                    
+                    <!-- Autoplay Toggle -->
+                    <div class="flex items-center space-x-2">
+                        <label for="autoplay-toggle" class="text-sm font-medium cursor-pointer" data-key="autoplay_label">Audio Otomatis</label>
+                        <button type="button" role="switch" aria-checked="false" id="autoplay-toggle" class="bg-gray-200 relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 dark:bg-gray-700">
+                            <span aria-hidden="true" id="autoplay-toggle-circle" class="translate-x-0 pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"></span>
+                        </button>
+                    </div>
+                
+                    <!-- Logout Button -->
+                    <button id="logout-btn" class="px-3 py-1 text-sm font-semibold rounded-full focus:outline-none transition bg-red-500 text-white hover:bg-red-600">Logout</button>
+                </div>
+            </header>
+
+            <!-- Fitur Pencarian -->
+            <div class="mb-8 max-w-2xl mx-auto">
+                <div class="relative">
+                    <input type="text" id="searchInput" placeholder="Cari judul atau penulis buku..." data-key="search_placeholder" class="w-full p-4 pl-12 rounded-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-blue-500 focus:outline-none transition">
+                    <svg class="w-6 h-6 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                </div>
+            </div>
+
+            <!-- Kategori Buku -->
+            <div id="category-filters" class="mb-8 flex justify-center flex-wrap gap-2 md:gap-3">
+                <!-- Tombol kategori akan dimasukkan di sini oleh JavaScript -->
+            </div>
+
+
+            <!-- Daftar Buku -->
+            <main id="book-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+                <!-- Kartu buku akan dimasukkan di sini oleh JavaScript -->
+            </main>
+        </div>
+    </div>
+
+
+    <!-- Modal untuk Detail Buku, Status, dan Rating -->
+    <div id="detailModal" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50 hidden">
+        <div class="modal-content bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6 relative">
+            <button id="closeModal" class="absolute top-4 right-4 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 transition z-10">
+                <svg class="w-6 h-6" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+            
+            <div class="flex flex-col items-center text-center">
+                <img id="modalCover" src="" alt="Sampul Buku" class="w-40 h-56 object-cover rounded-lg mb-4 shadow-lg" onerror="this.onerror=null;this.src='https://placehold.co/160x224/334155/e2e8f0?text=Cover+Not+Found';"/>
+                <div class="flex items-center justify-center gap-2">
+                    <h2 id="modalTitle" class="text-2xl font-bold"></h2>
+                    <button id="modalFavoriteBtn" class="favorite-btn text-red-500 transition">
+                         <!-- SVG Hati akan diisi oleh JS -->
+                    </button>
+                </div>
+                <p id="modalAuthor" class="text-gray-600 dark:text-gray-400 mb-4"></p>
+                <p id="modalDescription" class="text-sm text-gray-500 dark:text-gray-400 mb-6"></p>
+
+                <!-- PERBAIKAN: Tombol Pinjam/Kembalikan Buku -->
+                <div class="w-full mb-6">
+                    <button id="borrowBtn" class="w-full text-white font-semibold py-3 px-4 rounded-lg transition duration-300"></button>
+                </div>
+
+                <!-- Rating Bintang -->
+                <div class="w-full mb-6">
+                    <label class="block text-sm font-medium mb-2" data-key="modal_rating_label">Beri Rating:</label>
+                    <div id="ratingStars" class="flex justify-center space-x-2 text-3xl text-gray-400">
+                        <!-- Bintang akan di-generate oleh JS -->
+                    </div>
+                </div>
+
+                 <!-- Tombol Aksi -->
+                <div class="w-full mb-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <a id="downloadLink" href="#" target="_blank" data-key="modal_download_button" class="block w-full text-center bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-blue-700 transition duration-300">
+                        Unduh E-Book
+                    </a>
+                    <!-- PERBAIKAN: Tombol "Baca Cerita" diubah menjadi "Lihat Sinopsis" -->
+                    <button id="readStoryBtn" data-key="modal_read_story_button" class="w-full bg-green-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-green-700 transition duration-300">
+                        Lihat Sinopsis
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pojok Audio -->
+            <div class="w-full text-left border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
+                <h3 class="text-lg font-semibold mb-2" data-key="audio_nook_title">Pojok Audio</h3>
+                <p id="modalNarration" class="text-sm text-gray-500 dark:text-gray-400 mb-3 italic"></p>
+                <div class="flex items-center space-x-3">
+                    <button id="audioPlayPauseBtn" class="bg-blue-600 text-white rounded-full p-2 hover:bg-blue-700 transition focus:outline-none">
+                        <svg id="playIcon" class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                        <svg id="pauseIcon" class="w-5 h-5 hidden" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                    </button>
+                    <div class="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-600">
+                        <div id="audioProgress" class="bg-blue-500 h-2 rounded-full" style="width: 0%"></div>
+                    </div>
+                </div>
+                <audio id="bookAudio" class="hidden"></audio>
+            </div>
+
+
+            <!-- Bagian Ulasan -->
+            <div class="w-full text-left border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
+                <h3 class="text-lg font-semibold mb-3" data-key="reviews_title">Ulasan Pengguna</h3>
+                <div id="modalReviewsList" class="space-y-3 mb-4 max-h-40 overflow-y-auto">
+                    <!-- Ulasan akan ditampilkan di sini -->
+                </div>
+                <form id="reviewForm">
+                    <input type="text" id="reviewerName" placeholder="Nama Anda" data-key="review_name_placeholder" class="w-full p-2 mb-2 rounded-md bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600" required>
+                    <textarea id="reviewComment" placeholder="Tulis ulasan Anda..." data-key="review_comment_placeholder" class="w-full p-2 mb-2 rounded-md bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600" required></textarea>
+                    <button type="submit" data-key="review_submit_button" class="w-full bg-green-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-green-600 transition">Kirim Ulasan</button>
+                </form>
+            </div>
+
+            <!-- Bagian Rekomendasi -->
+            <div class="w-full text-left border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
+                <h3 class="text-lg font-semibold mb-3" data-key="recommendations_title">Rekomendasi Untuk Anda</h3>
+                <div id="recommendationsList" class="grid grid-cols-3 gap-4">
+                    <!-- Rekomendasi akan ditampilkan di sini -->
+                </div>
+            </div>
+
+
+            <!-- PERBAIKAN: Tombol Selesai Dibaca (menggantikan "Simpan") -->
+            <div class="w-full mt-6">
+                <button id="finishReadingBtn" data-key="modal_finish_reading_button" class="w-full bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-200 font-semibold py-3 px-4 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-500 transition duration-300">
+                    Tandai Selesai Dibaca
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Halaman Baca Cerita -->
+    <div id="reader-page" class="hidden fixed inset-0 bg-white dark:bg-gray-900 z-[60] p-4 sm:p-6 md:p-8">
+        <div class="max-w-4xl mx-auto h-full flex flex-col">
+            <header class="flex items-center justify-between pb-4 border-b border-gray-200 dark:border-gray-700 mb-4 flex-shrink-0">
+                <!-- PERBAIKAN: Judul halaman diubah menjadi "Sinopsis" -->
+                <h2 id="reader-title" class="text-2xl sm:text-3xl font-bold text-blue-600 dark:text-blue-400 truncate"></h2>
+                <button id="back-to-library-btn" class="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-full bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                    <span data-key="reader_back_button">Kembali</span>
+                </button>
+            </header>
+            <!-- PERBAIKAN: Konten sekarang akan diisi dengan sinopsis/deskripsi -->
+            <article id="reader-content" class="text-gray-700 dark:text-gray-300 flex-grow overflow-y-auto pr-2">
+                <!-- Teks sinopsis akan dimasukkan di sini -->
+            </article>
+        </div>
+    </div>
+
+    <!-- Background Music Player -->
+    <div id="music-player" class="fixed bottom-4 right-4 bg-white dark:bg-gray-800 p-3 rounded-lg shadow-2xl w-64 z-[55]">
+        <div class="flex items-center justify-between mb-2">
+            <h4 class="text-sm font-semibold" data-key="music_player_title">Pemutar Musik</h4>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-gray-500"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+        </div>
+        <select id="song-select" class="w-full p-2 text-sm rounded-md bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 mb-2 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <!-- Pilihan lagu akan ditambahkan oleh JS -->
+        </select>
+        <div class="flex items-center space-x-2">
+            <button id="music-play-pause-btn" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 transition">
+                <svg id="music-play-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                <svg id="music-pause-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 hidden"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+            </button>
+            <input type="range" id="volume-slider" min="0" max="1" step="0.01" value="0.5" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700">
+        </div>
+        <!-- PERBAIKAN: Teks petunjuk untuk fitur musik -->
+        <p class="text-xs text-gray-500 dark:text-gray-400 text-center mt-2" data-key="music_player_hint">Pilih lagu & tekan play</p>
+        <audio id="background-audio" loop></audio>
+    </div>
+
+
+    <script>
+        // --- KONFIGURASI SUPABASE ---
+        // PERBAIKAN: Mengembalikan URL dan Kunci API Anda yang benar
+        var SUPABASE_URL = 'https://jcfxelajuudzzycitfff.supabase.co';
+        var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpjZnhlbGFqdXVkenp5Y2l0ZmZmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA2NTcxNzcsImV4cCI6MjA3NjIzMzE3N30.NlWmnKV4qoZARrOXQlehrr5MPrL7S6OPeZSw5YJsf9Q';
+
+        const { createClient } = supabase;
+        var _supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+
+        // --- ELEMEN DOM ---
+        const loginPage = document.getElementById('login-page');
+        const mainApp = document.getElementById('main-app');
+        const loginForm = document.getElementById('login-form');
+        const usernameInput = document.getElementById('username');
+        const passwordInput = document.getElementById('password');
+        const loginError = document.getElementById('login-error');
+        const logoutBtn = document.getElementById('logout-btn');
+        const togglePasswordBtn = document.getElementById('toggle-password');
+        const eyeIcon = document.getElementById('eye-icon');
+        const eyeOffIcon = document.getElementById('eye-off-icon');
+
+        const bookListContainer = document.getElementById('book-list');
+        const searchInput = document.getElementById('searchInput');
+        const categoryFiltersContainer = document.getElementById('category-filters');
+        
+        const modal = document.getElementById('detailModal');
+        const closeModalBtn = document.getElementById('closeModal');
+        const modalCover = document.getElementById('modalCover');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalAuthor = document.getElementById('modalAuthor');
+        const modalDescription = document.getElementById('modalDescription');
+        const modalNarration = document.getElementById('modalNarration');
+        
+        // PERBAIKAN: Mengganti statusSelect dan saveChangesBtn
+        const borrowBtn = document.getElementById('borrowBtn');
+        const finishReadingBtn = document.getElementById('finishReadingBtn');
+        
+        const ratingStarsContainer = document.getElementById('ratingStars');
+        const downloadLink = document.getElementById('downloadLink');
+        const modalFavoriteBtn = document.getElementById('modalFavoriteBtn');
+        const readStoryBtn = document.getElementById('readStoryBtn');
+        
+        const bookAudio = document.getElementById('bookAudio');
+        const audioPlayPauseBtn = document.getElementById('audioPlayPauseBtn');
+        const playIcon = document.getElementById('playIcon');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const audioProgress = document.getElementById('audioProgress');
+
+        const reviewsListContainer = document.getElementById('modalReviewsList');
+        const reviewForm = document.getElementById('reviewForm');
+        const reviewerNameInput = document.getElementById('reviewerName');
+        const reviewCommentInput = document.getElementById('reviewComment');
+
+        const recommendationsList = document.getElementById('recommendationsList');
+        const notificationBanner = document.getElementById('notification-banner');
+        const closeNotificationBtn = document.getElementById('close-notification');
+
+        // Reader Page Elements
+        const readerPage = document.getElementById('reader-page');
+        const readerTitle = document.getElementById('reader-title');
+        const readerContent = document.getElementById('reader-content');
+        const backToLibraryBtn = document.getElementById('back-to-library-btn');
+
+        // Autoplay Elements
+        const autoplayToggle = document.getElementById('autoplay-toggle');
+        const autoplayToggleCircle = document.getElementById('autoplay-toggle-circle');
+        
+        // Music Player Elements
+        const musicPlayer = document.getElementById('music-player');
+        const songSelect = document.getElementById('song-select');
+        const musicPlayPauseBtn = document.getElementById('music-play-pause-btn');
+        const musicPlayIcon = document.getElementById('music-play-icon');
+        const musicPauseIcon = document.getElementById('music-pause-icon');
+        const volumeSlider = document.getElementById('volume-slider');
+        const backgroundAudio = document.getElementById('background-audio');
+
+        // --- STATE APLIKASI ---
+        let books = [];
+        let readingHistory = {};
+        let currentUser = null;
+        let currentBookId = null;
+        let currentRating = 0;
+        let currentLanguage = localStorage.getItem('libraryLanguage') || 'id';
+        let currentCategory = 'Semua';
+        let isAutoplayEnabled = localStorage.getItem('libraryAutoplay') === 'true';
+
+        const translations = {
+            id: {
+                header_title: "Perpustakaan Digital", header_subtitle: "Jelajahi, Pinjam, dan Baca Buku Favorit Anda", search_placeholder: "Cari judul atau penulis buku...", 
+                modal_rating_label: "Beri Rating:", modal_download_button: "Unduh E-Book", 
+                // PERBAIKAN: Mengubah kunci bahasa
+                modal_read_story_button: "Lihat Sinopsis", 
+                synopsis_title: "Sinopsis",
+                status_tersedia: "Tersedia", status_dipinjam: "Sedang Dipinjam", status_dibaca: "Selesai Dibaca", 
+                no_books_found: "Buku tidak ditemukan.", notification_title: "Pembaruan!", notification_body: "Koleksi buku fiksi ilmiah baru telah ditambahkan. Ayo jelajahi!", 
+                reviews_title: "Ulasan Pengguna", review_name_placeholder: "Nama Anda", review_comment_placeholder: "Tulis ulasan Anda...", review_submit_button: "Kirim Ulasan", 
+                no_reviews: "Belum ada ulasan untuk buku ini.", audio_nook_title: "Pojok Audio", recommendations_title: "Rekomendasi Untuk Anda", 
+                category_all: "Semua", category_favorite: "Favorit", category_history: "Riwayat", 
+                reader_back_button: "Kembali", autoplay_label: "Audio Otomatis", 
+                music_player_title: "Pemutar Musik", music_off: "Musik Mati", music_player_hint: "Pilih lagu & tekan play",
+                finished_on: "Selesai pada",
+                borrow_book: "Pinjam Buku", return_book: "Kembalikan Buku", already_read: "Telah Selesai Dibaca",
+                modal_finish_reading_button: "Tandai Selesai Dibaca"
+            },
+            en: {
+                header_title: "Digital Library", header_subtitle: "Explore, Borrow, and Read Your Favorite Books", search_placeholder: "Search for book titles or authors...", 
+                modal_rating_label: "Give Rating:", modal_download_button: "Download E-Book", 
+                // PERBAIKAN: Mengubah kunci bahasa
+                modal_read_story_button: "View Synopsis", 
+                synopsis_title: "Synopsis",
+                status_tersedia: "Available", status_dipinjam: "On Loan", status_dibaca: "Read", 
+                no_books_found: "No books found.", notification_title: "Update!", notification_body: "A new collection of science fiction books has been added. Let's explore!", 
+                reviews_title: "User Reviews", review_name_placeholder: "Your Name", review_comment_placeholder: "Write your review...", review_submit_button: "Submit Review", 
+                no_reviews: "There are no reviews for this book yet.", audio_nook_title: "Audio Nook", recommendations_title: "Recommendations For You", 
+                category_all: "All", category_favorite: "Favorites", category_history: "History", 
+                reader_back_button: "Back", autoplay_label: "Autoplay Audio", 
+                music_player_title: "Music Player", music_off: "Music Off", music_player_hint: "Select a song & press play",
+                finished_on: "Finished on",
+                borrow_book: "Borrow Book", return_book: "Return Book", already_read: "Already Read",
+                modal_finish_reading_button: "Mark as Finished"
+            }
+        };
+
+        const backgroundMusic = [
+            { nameKey: "music_off", artist: "", src: "" },
+            { name: "Semua Aku Dirayakan", artist: "Nadin Amizah (Vibe)", src: "https://cdn.pixabay.com/download/audio/2022/08/03/audio_51cf4b3433.mp3" },
+            { name: "Evaluasi", artist: "Hindia (Vibe)", src: "https://cdn.pixabay.com/download/audio/2022/10/27/audio_589716a573.mp3" }
+        ];
+
+        // --- FUNGSI-FUNGSI ---
+
+        // Fungsi helper untuk menampilkan error koneksi
+        function handleFetchError(error, context) {
+            if (error && error.message.includes("Failed to fetch")) {
+                console.error('**************************************************************');
+                console.error(`ERROR KONEKSI SUPABASE (${context}): Gagal terhubung ke database.`);
+                console.error('PASTIKAN URL DAN KUNCI API SUPABASE DI FILE index.html SUDAH BENAR.');
+                console.error('Pastikan juga Anda terhubung ke internet.');
+                console.error('**************************************************************');
+            }
+            console.error(`Error during ${context}:`, error.message);
+        }
+
+        async function loadInitialData() {
+            try {
+                // Load books
+                const { data: booksData, error: booksError } = await _supabase.from('books').select('*');
+                
+                if (booksError) {
+                    handleFetchError(booksError, "loadInitialData (books)");
+                    return;
+                }
+
+                books = booksData;
+
+                // Load reading history for the current user
+                const { data: historyData, error: historyError } = await _supabase.from('reading_history').select('*').eq('user_id', currentUser);
+                 if (historyError) {
+                    // Tidak perlu handleFetchError di sini karena mungkin saja gagal (cth: tabel baru) tapi tidak fatal
+                    console.error('Error fetching reading history:', historyError);
+                } else {
+                    readingHistory = {};
+                    historyData.forEach(item => {
+                        readingHistory[item.book_id] = item.finished_date;
+                    });
+                }
+
+                applyFilters();
+                renderCategories();
+            } catch (fetchError) {
+                console.error('Unhandled Fetch error during initial data load:', fetchError);
+            }
+        }
+
+
+        function getHeartSVG(isFavorite) {
+            const fill = isFavorite ? 'currentColor' : 'none';
+            const stroke = isFavorite ? 'none' : 'currentColor';
+            return `<svg class="w-6 h-6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>`;
+        }
+
+        function generateStars(rating) {
+            let starsHTML = '';
+            for (let i = 1; i <= 5; i++) {
+                if (i <= rating) {
+                    starsHTML += `<svg class="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path></svg>`;
+                } else if (i - 0.5 <= rating) {
+                    starsHTML += `<svg class="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z M10 12.585l2.14 1.55-.408-2.42.174.125a1 1 0 00.364-1.118L10 8.72V12.585z"></path></svg>`;
+                } else {
+                    starsHTML += `<svg class="w-5 h-5 text-gray-300 dark:text-gray-600" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path></svg>`;
+                }
+            }
+            return starsHTML;
+        }
+
+        function renderBooks(bookArray) {
+            bookListContainer.innerHTML = '';
+            if (bookArray.length === 0) {
+                bookListContainer.innerHTML = `<p class="col-span-full text-center text-gray-500">${translations[currentLanguage].no_books_found}</p>`;
+                return;
+            }
+            bookArray.forEach(book => {
+                const statusClass = book.status === 'Tersedia' ? 'status-tersedia' : (book.status === 'Dipinjam' ? 'status-dipinjam' : 'status-dibaca');
+                
+                let statusTextKey = 'status_' + book.status.toLowerCase().replace(' ', '_');
+                let statusText = translations[currentLanguage][statusTextKey] || book.status;
+
+                let historyInfoHTML = '';
+                if (currentCategory === 'Riwayat' && readingHistory[book.id]) {
+                    historyInfoHTML = `<p class="text-xs text-green-600 dark:text-green-400 mt-1">${translations[currentLanguage].finished_on} ${readingHistory[book.id]}</p>`;
+                }
+
+                const bookCard = `
+                    <div class="book-card bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden flex flex-col cursor-pointer" data-id="${book.id}">
+                        <div class="relative pt-[140%]"> 
+                             <img src="${book.cover}" alt="Sampul ${book.title.id}" class="absolute top-0 left-0 w-full h-full object-cover" onerror="this.onerror=null;this.src='https://placehold.co/300x420/334155/e2e8f0?text=Cover+Not+Found';">
+                             <button class="favorite-btn absolute top-2 right-2 bg-black bg-opacity-40 rounded-full p-2 text-red-500 transition" data-id="${book.id}">
+                                ${getHeartSVG(book.isfavorite)}
+                             </button>
+                        </div>
+                        <div class="p-4 flex flex-col flex-grow">
+                            <h3 class="text-lg font-bold truncate">${book.title ? book.title[currentLanguage] : ''}</h3>
+                            <p class="text-sm text-gray-600 dark:text-gray-400 mb-2 truncate">${book.author}</p>
+                            ${historyInfoHTML}
+                            <div class="flex items-center mt-auto pt-2">
+                                <div class="flex items-center">${generateStars(book.rating)}</div>
+                                <span class="ml-auto status-badge ${statusClass}">${statusText}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                bookListContainer.innerHTML += bookCard;
+            });
+        }
+        
+        async function openModal(book) {
+            currentBookId = book.id;
+            currentRating = book.rating;
+            modalCover.src = book.cover;
+            modalTitle.textContent = book.title ? book.title[currentLanguage] : '';
+            modalAuthor.textContent = book.author;
+            modalDescription.textContent = book.description ? book.description[currentLanguage] : '';
+            modalNarration.textContent = book.narration ? book.narration[currentLanguage] : '';
+            
+            // PERBAIKAN: Logika Tombol Pinjam & Tombol Aksi
+            const isBorrowed = book.status === 'Dipinjam';
+            const isRead = book.status === 'Dibaca';
+
+            // Atur tombol pinjam/kembalikan
+            borrowBtn.disabled = false;
+            if (isBorrowed) {
+                borrowBtn.textContent = translations[currentLanguage].return_book;
+                borrowBtn.className = "w-full text-white font-semibold py-3 px-4 rounded-lg transition duration-300 bg-yellow-500 hover:bg-yellow-600";
+            } else if (isRead) {
+                borrowBtn.textContent = translations[currentLanguage].already_read;
+                borrowBtn.className = "w-full text-white font-semibold py-3 px-4 rounded-lg transition duration-300 bg-gray-400";
+                borrowBtn.disabled = true;
+            } else {
+                borrowBtn.textContent = translations[currentLanguage].borrow_book;
+                borrowBtn.className = "w-full text-white font-semibold py-3 px-4 rounded-lg transition duration-300 bg-blue-600 hover:bg-blue-700";
+            }
+
+            // Atur tombol baca & unduh
+            readStoryBtn.disabled = isBorrowed;
+            downloadLink.classList.toggle('disabled-link', isBorrowed);
+            
+            // Atur tombol Selesai Dibaca
+            finishReadingBtn.disabled = isRead;
+
+            
+            modalFavoriteBtn.innerHTML = getHeartSVG(book.isfavorite);
+            
+            bookAudio.pause();
+            bookAudio.currentTime = 0;
+            bookAudio.src = book.audioSrc;
+            
+            if (isAutoplayEnabled && book.audioSrc) {
+                backgroundAudio.pause();
+                bookAudio.play().catch(e => console.log("Autoplay was prevented.", e));
+                playIcon.classList.add('hidden');
+                pauseIcon.classList.remove('hidden');
+            } else {
+                playIcon.classList.remove('hidden');
+                pauseIcon.classList.add('hidden');
+            }
+            audioProgress.style.width = '0%';
+            
+            renderModalStars(book.rating);
+
+            // Fetch and render reviews from Supabase
+            const { data: reviewsData, error: reviewsError } = await _supabase.from('reviews').select('*').eq('book_id', book.id);
+            
+            if(reviewsError) {
+                handleFetchError(reviewsError, "openModal (reviews)");
+            } else {
+                renderReviews(reviewsData);
+            }
+
+            renderRecommendations(book);
+            reviewForm.reset();
+            modal.classList.remove('hidden');
+        }
+
+        function renderReviews(reviews) {
+            reviewsListContainer.innerHTML = '';
+            if (!reviews || reviews.length === 0) {
+                reviewsListContainer.innerHTML = `<p class="text-sm text-gray-500 italic">${translations[currentLanguage].no_reviews}</p>`;
+                return;
+            }
+            reviews.forEach(review => {
+                const reviewEl = `
+                    <div class="review-item pb-2">
+                        <p class="font-semibold text-gray-800 dark:text-gray-200">${review.user_name}</p>
+                        <p class="text-sm text-gray-600 dark:text-gray-400">${review.comment}</p>
+                    </div>
+                `;
+                reviewsListContainer.innerHTML += reviewEl;
+            });
+        }
+
+        function renderRecommendations(currentBook) {
+            recommendationsList.innerHTML = '';
+            const recommended = books.filter(book => book.genre === currentBook.genre && book.id !== currentBook.id).slice(0, 3);
+            
+            recommended.forEach(book => {
+                const altText = book.title ? book.title[currentLanguage] : 'Book Cover';
+                const recEl = `
+                    <div class="recommendation-item cursor-pointer" data-id="${book.id}">
+                        <img src="${book.cover}" alt="${altText}" class="w-full h-auto object-cover rounded-md shadow-md" onerror="this.onerror=null;this.src='https://placehold.co/100x140/334155/e2e8f0?text=Cover';">
+                    </div>
+                `;
+                recommendationsList.innerHTML += recEl;
+            });
+        }
+        
+        function renderModalStars(rating) {
+            ratingStarsContainer.innerHTML = '';
+            for(let i=1; i <= 5; i++) {
+                const star = document.createElement('span');
+                star.innerHTML = `<svg class="w-8 h-8 cursor-pointer" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path></svg>`;
+                star.dataset.value = i;
+                if (i <= rating) star.classList.add('text-yellow-400');
+                ratingStarsContainer.appendChild(star);
+            }
+        }
+
+        function closeModal() {
+            bookAudio.pause();
+            modal.classList.add('hidden');
+        }
+
+        // PERBAIKAN: Mengubah fungsi openReader
+        function openReader(book) {
+            // Judul halaman sekarang adalah "Sinopsis"
+            readerTitle.textContent = translations[currentLanguage].synopsis_title || 'Sinopsis';
+            // Konten sekarang diambil dari 'description' (sinopsis), bukan 'fullStory'
+            readerContent.innerHTML = `<p>${book.description ? book.description[currentLanguage] : 'Sinopsis tidak tersedia.'}</p>`;
+            mainApp.classList.add('hidden');
+            modal.classList.add('hidden');
+            musicPlayer.classList.add('hidden');
+            readerPage.classList.remove('hidden');
+            readerContent.scrollTop = 0; // Scroll to top
+        }
+
+        function closeReader() {
+            readerPage.classList.add('hidden');
+            musicPlayer.classList.remove('hidden');
+            mainApp.classList.remove('hidden');
+        }
+
+        function renderCategories() {
+            const genres = [
+                { key: "category_all", value: "Semua"},
+                { key: "category_favorite", value: "Favorit"},
+                { key: "category_history", value: "Riwayat"},
+                ...new Set(books.map(book => book.genre))
+            ];
+            categoryFiltersContainer.innerHTML = genres.map(genre => {
+                const isObject = typeof genre === 'object';
+                const value = isObject ? genre.value : genre;
+                const text = isObject ? translations[currentLanguage][genre.key] : genre;
+
+                return `<button class="px-4 py-2 text-sm font-semibold rounded-full transition focus:outline-none ${value === currentCategory ? 'bg-blue-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'}" data-genre="${value}">
+                    ${text}
+                </button>`
+            }).join('');
+        }
+
+        function applyFilters() {
+            const searchTerm = searchInput.value.toLowerCase();
+            let filteredBooks;
+
+            if (currentCategory === 'Favorit') {
+                filteredBooks = books.filter(book => book.isfavorite);
+            } else if (currentCategory === 'Riwayat') {
+                filteredBooks = books.filter(book => readingHistory.hasOwnProperty(book.id));
+            } else if (currentCategory === 'Semua') {
+                filteredBooks = books;
+            } else {
+                filteredBooks = books.filter(book => book.genre === currentCategory);
+            }
+            
+            if (searchTerm) {
+                filteredBooks = filteredBooks.filter(book => 
+                    (book.title && book.title.id.toLowerCase().includes(searchTerm)) || 
+                    (book.title && book.title.en.toLowerCase().includes(searchTerm)) ||
+                    (book.author && book.author.toLowerCase().includes(searchTerm))
+                );
+            }
+            
+            renderBooks(filteredBooks);
+        }
+
+        function setLanguage(lang) {
+            currentLanguage = lang;
+            localStorage.setItem('libraryLanguage', lang);
+
+            document.querySelectorAll('[data-key]').forEach(element => {
+                const key = element.dataset.key;
+                if (translations[lang][key]) {
+                    if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
+                        element.placeholder = translations[lang][key];
+                    } else {
+                        element.textContent = translations[lang][key];
+                    }
+                }
+            });
+
+            const langIdBtn = document.getElementById('lang-id');
+            const langEnBtn = document.getElementById('lang-en');
+            if (lang === 'id') {
+                langIdBtn.classList.add('bg-blue-600', 'text-white');
+                langEnBtn.classList.remove('bg-blue-600', 'text-white');
+            } else {
+                langEnBtn.classList.add('bg-blue-600', 'text-white');
+                langIdBtn.classList.remove('bg-blue-600', 'text-white');
+            }
+            populateSongSelect();
+            renderCategories(); // Re-render categories for translation
+            applyFilters();
+        }
+
+        async function toggleFavorite(bookId) {
+            const book = books.find(b => b.id === bookId);
+            if (book) {
+                book.isfavorite = !book.isfavorite;
+                
+                const { error } = await _supabase.from('books').update({ 'isfavorite': book.isfavorite }).eq('id', bookId);
+                if (error) {
+                    handleFetchError(error, "toggleFavorite");
+                } else {
+                    applyFilters();
+                }
+
+                if (!modal.classList.contains('hidden') && currentBookId === bookId) {
+                    modalFavoriteBtn.innerHTML = getHeartSVG(book.isfavorite);
+                }
+            }
+        }
+        
+        // --- PERBAIKAN: Fungsi baru untuk menangani update status buku ---
+        async function updateBookStatus(bookId, newStatus) {
+            const bookIndex = books.findIndex(b => b.id === bookId);
+            if (bookIndex === -1) return;
+
+            const oldStatus = books[bookIndex].status;
+            books[bookIndex].status = newStatus;
+            
+            // Update Reading History di Supabase
+            if (newStatus === 'Dibaca' && oldStatus !== 'Dibaca') {
+                const today = new Date().toISOString().split('T')[0];
+                const { error } = await _supabase.from('reading_history').upsert({ user_id: currentUser, book_id: currentBookId, finished_date: today }, { onConflict: 'user_id, book_id' });
+                if(error) {
+                    handleFetchError(error, "updateBookStatus (history upsert)");
+                } else {
+                    readingHistory[currentBookId] = today;
+                }
+            } else if (newStatus !== 'Dibaca' && oldStatus === 'Dibaca') {
+                // Jika buku dikembalikan dari status "Dibaca" (misal: pinjam lagi)
+                const { error } = await _supabase.from('reading_history').delete().match({ user_id: currentUser, book_id: currentBookId });
+                if(error) {
+                    handleFetchError(error, "updateBookStatus (history delete)");
+                } else {
+                    delete readingHistory[currentBookId];
+                }
+            }
+
+            // Update status buku di database
+            const { error } = await _supabase.from('books').update({ status: newStatus }).eq('id', currentBookId);
+            if(error) {
+                handleFetchError(error, "updateBookStatus (book update)");
+            } else {
+                applyFilters(); // Update tampilan di halaman utama
+                openModal(books[bookIndex]); // Muat ulang modal dengan status baru
+            }
+        }
+
+        // --- PERBAIKAN: Fungsi baru untuk update rating ---
+        async function updateBookRating(bookId, newRating) {
+            const bookIndex = books.findIndex(b => b.id === bookId);
+            if (bookIndex === -1) return;
+
+            books[bookIndex].rating = newRating;
+            const { error } = await _supabase.from('books').update({ rating: newRating }).eq('id', currentBookId);
+            if(error) {
+                handleFetchError(error, "updateBookRating");
+            } else {
+                applyFilters(); // Update tampilan di halaman utama
+            }
+        }
+
+
+        function updateAutoplayToggleUI() {
+            autoplayToggle.setAttribute('aria-checked', isAutoplayEnabled);
+            if (isAutoplayEnabled) {
+                autoplayToggle.classList.remove('bg-gray-200', 'dark:bg-gray-700');
+                autoplayToggle.classList.add('bg-blue-600');
+                autoplayToggleCircle.classList.remove('translate-x-0');
+                autoplayToggleCircle.classList.add('translate-x-5');
+            } else {
+                autoplayToggle.classList.remove('bg-blue-600');
+                autoplayToggle.classList.add('bg-gray-200', 'dark:bg-gray-700');
+                autoplayToggleCircle.classList.remove('translate-x-5');
+                autoplayToggleCircle.classList.add('translate-x-0');
+            }
+        }
+        
+        function populateSongSelect() {
+            const savedTrackIndex = localStorage.getItem('libraryMusicTrack') || 0;
+            songSelect.innerHTML = '';
+            backgroundMusic.forEach((song, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                if (song.nameKey) { // For "Music Off"
+                    option.textContent = translations[currentLanguage][song.nameKey];
+                } else {
+                    option.textContent = `${song.artist} - ${song.name}`;
+                }
+                songSelect.appendChild(option);
+            });
+            songSelect.selectedIndex = savedTrackIndex;
+        }
+
+        // --- EVENT LISTENERS ---
+        
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const userVal = usernameInput.value;
+            const passVal = passwordInput.value;
+            
+            const { data, error } = await _supabase.from('users').select('*').eq('username', userVal).single();
+
+            if (error) {
+                if(error.message.includes("Failed to fetch")) {
+                    handleFetchError(error, "login");
+                } else {
+                    loginError.classList.remove('hidden');
+                }
+                return;
+            }
+
+            if (!data || data.password !== passVal) {
+                loginError.classList.remove('hidden');
+            } else {
+                currentUser = data.username;
+                localStorage.setItem('isLoggedIn', 'true');
+                localStorage.setItem('currentUser', currentUser);
+                loginPage.classList.add('hidden');
+                mainApp.classList.remove('hidden');
+                try {
+                    await loadInitialData();
+                } catch (e) {
+                    console.error("Gagal memuat data setelah login:", e);
+                }
+            }
+        });
+
+        logoutBtn.addEventListener('click', () => {
+            localStorage.removeItem('isLoggedIn');
+            localStorage.removeItem('currentUser');
+            currentUser = null;
+            mainApp.classList.add('hidden');
+            loginPage.classList.remove('hidden');
+            loginForm.reset();
+        });
+        
+        togglePasswordBtn.addEventListener('click', () => {
+            const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+            passwordInput.setAttribute('type', type);
+            eyeIcon.classList.toggle('hidden');
+            eyeOffIcon.classList.toggle('hidden');
+        });
+
+        searchInput.addEventListener('input', applyFilters);
+
+        categoryFiltersContainer.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON') {
+                const selectedGenre = e.target.dataset.genre;
+                currentCategory = selectedGenre;
+                renderCategories(); // re-render to update active state
+                applyFilters();
+            }
+        });
+
+
+        bookListContainer.addEventListener('click', (e) => {
+            const favoriteBtn = e.target.closest('.favorite-btn');
+            const card = e.target.closest('.book-card');
+
+            if (favoriteBtn) {
+                e.stopPropagation();
+                const bookId = parseInt(favoriteBtn.dataset.id);
+                toggleFavorite(bookId);
+                return;
+            }
+
+            if (card) {
+                const bookId = parseInt(card.dataset.id);
+                const book = books.find(b => b.id === bookId);
+                if (book) openModal(book);
+            }
+        });
+        
+        ratingStarsContainer.addEventListener('click', (e) => {
+            const star = e.target.closest('span');
+            if(star) {
+                currentRating = parseInt(star.dataset.value);
+                renderModalStars(currentRating);
+                // PERBAIKAN: Langsung update rating saat diklik
+                updateBookRating(currentBookId, currentRating);
+            }
+        });
+
+        modalFavoriteBtn.addEventListener('click', () => {
+            toggleFavorite(currentBookId);
+        });
+        
+        closeModalBtn.addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => { if(e.target === modal) closeModal(); });
+
+        // --- PERBAIKAN: Event listener untuk tombol pinjam baru ---
+        borrowBtn.addEventListener('click', async () => {
+            const book = books.find(b => b.id === currentBookId);
+            if (!book) return;
+
+            const newStatus = (book.status === 'Tersedia') ? 'Dipinjam' : 'Tersedia';
+            await updateBookStatus(currentBookId, newStatus);
+            closeModal(); // Tutup modal setelah meminjam/mengembalikan
+        });
+        
+        // --- PERBAIKAN: Event listener untuk tombol Selesai Dibaca baru ---
+        finishReadingBtn.addEventListener('click', async () => {
+            const book = books.find(b => b.id === currentBookId);
+            if (!book || book.status === 'Dibaca') return;
+
+            await updateBookStatus(currentBookId, 'Dibaca');
+            // Tetap buka modal untuk memberi rating atau ulasan
+        });
+
+
+        reviewForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const reviewerName = reviewerNameInput.value.trim();
+            const reviewComment = reviewCommentInput.value.trim();
+
+            if (reviewerName && reviewComment) {
+                const newReview = { book_id: currentBookId, user_name: reviewerName, comment: reviewComment };
+                const { data, error } = await _supabase.from('reviews').insert(newReview).select();
+
+                if (error) {
+                    handleFetchError(error, "reviewForm submit");
+                } else {
+                    const book = books.find(b => b.id === currentBookId);
+                    if (book) {
+                        const { data: reviewsData, error: reviewsError } = await _supabase.from('reviews').select('*').eq('book_id', book.id);
+                        if(reviewsError) {
+                            handleFetchError(reviewsError, "reviewForm fetch after submit");
+                        } else {
+                            renderReviews(reviewsData);
+                        }
+                    }
+                    reviewForm.reset();
+                }
+            }
+        });
+
+        recommendationsList.addEventListener('click', (e) => {
+            const recItem = e.target.closest('.recommendation-item');
+            if (recItem) {
+                const bookId = parseInt(recItem.dataset.id);
+                const book = books.find(b => b.id === bookId);
+                if (book) openModal(book);
+            }
+        });
+
+        audioPlayPauseBtn.addEventListener('click', () => {
+            if (bookAudio.paused && bookAudio.src) { // Ditambahkan cek bookAudio.src
+                backgroundAudio.pause(); // Pause background music
+                bookAudio.play().catch(e => console.error("Error playing audio:", e)); // Ditambahkan .catch()
+                playIcon.classList.add('hidden');
+                pauseIcon.classList.remove('hidden');
+            } else {
+                bookAudio.pause();
+                playIcon.classList.remove('hidden');
+                pauseIcon.classList.add('hidden');
+            }
+        });
+
+        bookAudio.addEventListener('timeupdate', () => {
+            if(bookAudio.duration) {
+               const progressPercent = (bookAudio.currentTime / bookAudio.duration) * 100;
+               audioProgress.style.width = `${progressPercent}%`;
+            }
+        });
+
+        bookAudio.addEventListener('ended', () => {
+            playIcon.classList.remove('hidden');
+            pauseIcon.classList.add('hidden');
+            audioProgress.style.width = '0%';
+        });
+        
+        readStoryBtn.addEventListener('click', () => {
+            const book = books.find(b => b.id === currentBookId);
+            if (book) {
+                openReader(book);
+            }
+        });
+
+        backToLibraryBtn.addEventListener('click', closeReader);
+
+        closeNotificationBtn.addEventListener('click', () => { notificationBanner.style.display = 'none'; });
+        
+        document.getElementById('lang-id').addEventListener('click', () => setLanguage('id'));
+        document.getElementById('lang-en').addEventListener('click', () => setLanguage('en'));
+        
+        autoplayToggle.addEventListener('click', () => {
+            isAutoplayEnabled = !isAutoplayEnabled;
+            localStorage.setItem('libraryAutoplay', isAutoplayEnabled);
+            updateAutoplayToggleUI();
+        });
+
+        // Music Player Listeners
+        songSelect.addEventListener('change', () => {
+            const selectedIndex = songSelect.value;
+            localStorage.setItem('libraryMusicTrack', selectedIndex);
+            if (selectedIndex > 0) {
+                bookAudio.pause(); // Ditambahkan: Jeda audiobook jika musik latar diputar
+                backgroundAudio.src = backgroundMusic[selectedIndex].src;
+                backgroundAudio.play().catch(e => console.log("Background audio autoplay prevented."));
+            } else {
+                backgroundAudio.pause();
+            }
+        });
+
+        musicPlayPauseBtn.addEventListener('click', () => {
+            if (backgroundAudio.paused && songSelect.value > 0) {
+                bookAudio.pause(); // Ditambahkan: Jeda audiobook jika musik latar diputar
+                backgroundAudio.play().catch(e => console.log("Background audio autoplay prevented."));
+            } else {
+                backgroundAudio.pause();
+            }
+        });
+        
+        backgroundAudio.addEventListener('play', () => {
+            musicPlayIcon.classList.add('hidden');
+            musicPauseIcon.classList.remove('hidden');
+        });
+
+        backgroundAudio.addEventListener('pause', () => {
+            musicPlayIcon.classList.remove('hidden');
+            musicPauseIcon.classList.add('hidden');
+        });
+
+        volumeSlider.addEventListener('input', (e) => {
+            backgroundAudio.volume = e.target.value;
+            localStorage.setItem('libraryMusicVolume', e.target.value);
+        });
+
+        
+        // --- INISIALISASI APLIKASI ---
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (localStorage.getItem('isLoggedIn') === 'true') {
+                currentUser = localStorage.getItem('currentUser');
+                loginPage.classList.add('hidden');
+                mainApp.classList.remove('hidden');
+                try {
+                    await loadInitialData();
+                } catch (e) {
+                    console.error("Gagal memuat data awal:", e);
+                }
+            } else {
+                loginPage.classList.remove('hidden');
+                mainApp.classList.add('hidden');
+            }
+            // Initialize music player state
+            const savedVolume = localStorage.getItem('libraryMusicVolume') || 0.5;
+            volumeSlider.value = savedVolume;
+            backgroundAudio.volume = savedVolume;
+            
+            populateSongSelect();
+            updateAutoplayToggleUI();
+            setLanguage(currentLanguage);
+        });
+
+    </script>
+
+</body>
+</html>
